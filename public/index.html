@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HUAS 课表</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        popCyan: '#6AECE1',    // 亮青色 (背景/高光)
+                        popTeal: '#26CCC2',    // 深青色 (主色/边框)
+                        popYellow: '#FFF57E',  // 柠檬黄 (强调/徽章)
+                        popOrange: '#FFB76C',  // 蜜桃橙 (行动点/强调)
+                        ink: '#134E4A',        // 深青灰 (Tailwind teal-900 变体)
+                    },
+                    boxShadow: {
+                        'pop': '6px 6px 0px 0px #26CCC2', 
+                        'pop-hover': '3px 3px 0px 0px #26CCC2',
+                        'pop-orange': '6px 6px 0px 0px #FFB76C',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .hide-scroll::-webkit-scrollbar { height: 8px; }
+        .hide-scroll::-webkit-scrollbar-track { background: transparent; }
+        .hide-scroll::-webkit-scrollbar-thumb { background: #26CCC2; border-radius: 4px; }
+        .hide-scroll::-webkit-scrollbar-thumb:hover { background: #FFB76C; }
+        body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen text-ink selection:bg-popYellow selection:text-ink flex flex-col">
+
+<!-- 顶部 Logo 区域 -->
+<header class="w-full px-6 py-4 flex justify-between items-center bg-white border-b-4 border-popCyan sticky top-0 z-50">
+    <div class="font-black text-2xl tracking-tighter text-popTeal flex items-center gap-2">
+        <svg class="w-8 h-8 text-popOrange" fill="currentColor" viewBox="0 0 24 24"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 9h-4v4h-2v-4H9V9h4V5h2v4h4v2z"></path></svg>
+        HUAS<span class="text-ink">SCHEDULE</span>
+    </div>
+</header>
+
+<main class="flex-1 flex flex-col items-center justify-center p-4 w-full max-w-[1400px] mx-auto relative">
+    
+    <!-- 装饰背景圆 -->
+    <div class="fixed top-20 left-10 w-64 h-64 bg-popCyan/20 rounded-full blur-3xl -z-10"></div>
+    <div class="fixed bottom-10 right-10 w-80 h-80 bg-popYellow/30 rounded-full blur-3xl -z-10"></div>
+
+    <!-- Loading 遮罩 -->
+    <div id="loading" class="hidden fixed inset-0 bg-white/90 backdrop-blur-sm z-50 flex flex-col items-center justify-center">
+        <div class="animate-spin rounded-full h-12 w-12 border-[5px] border-popCyan border-t-popOrange"></div>
+        <span class="mt-4 text-ink font-bold tracking-wide bg-popYellow px-2 py-1">数据同步中...</span>
+    </div>
+
+    <!-- 登录容器 -->
+    <div id="loginFormContainer" class="w-full max-w-md bg-white border-2 border-ink shadow-pop rounded-xl p-8 transition-all">
+        <div class="mb-8 border-l-4 border-popYellow pl-4">
+            <h2 class="text-3xl font-black text-ink mb-1">HELLO.</h2>
+            <p class="text-ink/60 font-medium">请登录教务系统获取课表</p>
+        </div>
+
+        <div class="space-y-6">
+            <div class="relative group">
+                <label class="block text-xs font-bold text-popTeal uppercase mb-1">Account</label>
+                <input type="text" id="username" oninput="checkAutoLoadCaptcha()"
+                    class="w-full bg-slate-50 border-2 border-slate-200 text-ink font-bold rounded-lg focus:outline-none focus:border-popTeal focus:bg-white block p-3.5 transition-colors placeholder-slate-300" 
+                    placeholder="学号">
+            </div>
+
+            <div class="relative group">
+                <label class="block text-xs font-bold text-popTeal uppercase mb-1">Password</label>
+                <input type="password" id="password" oninput="checkAutoLoadCaptcha()"
+                    class="w-full bg-slate-50 border-2 border-slate-200 text-ink font-bold rounded-lg focus:outline-none focus:border-popTeal focus:bg-white block p-3.5 transition-colors placeholder-slate-300" 
+                    placeholder="密码">
+            </div>
+
+            <div class="relative">
+                <label class="block text-xs font-bold text-popTeal uppercase mb-1">Captcha</label>
+                <div class="flex gap-3">
+                    <input type="text" id="captcha" 
+                        class="flex-1 bg-slate-50 border-2 border-slate-200 text-ink font-bold rounded-lg focus:outline-none focus:border-popTeal focus:bg-white block p-3.5 transition-colors uppercase placeholder-slate-300" 
+                        placeholder="验证码">
+                    
+                    <div class="w-32 h-[54px] border-2 border-ink rounded-lg overflow-hidden relative group cursor-pointer bg-popCyan" onclick="loadCaptcha()">
+                        <div id="captchaPlaceholder" class="absolute inset-0 flex items-center justify-center text-xs text-ink font-bold hover:bg-white/50 transition-colors">
+                            加载图片
+                        </div>
+                        <img id="captchaImg" alt="验证码" class="hidden w-full h-full object-cover">
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="getSchedule()" id="btnSubmit" 
+                class="w-full mt-2 bg-popOrange border-2 border-ink text-ink font-black text-lg py-3.5 rounded-lg shadow-[4px_4px_0px_0px_#134E4A] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_0px_#134E4A] active:translate-x-[4px] active:translate-y-[4px] active:shadow-none transition-all">
+                登录查询
+            </button>
+        </div>
+    </div>
+
+    <!-- 已登录控制条 -->
+    <div id="loggedInContainer" class="hidden w-full mb-8 flex-col sm:flex-row justify-between items-center bg-white border-2 border-ink rounded-xl p-4 gap-4 shadow-pop-orange">
+        <div class="flex items-center gap-3 px-2">
+            <div class="w-3 h-3 rounded-full bg-popTeal ring-4 ring-popCyan/50 animate-pulse"></div>
+            <span class="text-ink font-bold text-lg">欢迎回来</span>
+        </div>
+        
+        <div class="flex items-center gap-3 w-full sm:w-auto font-bold">
+            <button onclick="loadScheduleBySession()" class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-2.5 bg-popCyan border-2 border-ink text-ink hover:bg-white rounded-lg transition-colors shadow-[2px_2px_0px_0px_#134E4A] active:shadow-none active:translate-x-[2px] active:translate-y-[2px]">
+                刷新
+            </button>
+            <button onclick="logout()" class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-2.5 bg-white border-2 border-ink text-ink hover:bg-slate-50 rounded-lg transition-colors shadow-[2px_2px_0px_0px_#134E4A] active:shadow-none active:translate-x-[2px] active:translate-y-[2px]">
+                退出
+            </button>
+        </div>
+    </div>
+
+    <!-- 课表展示区域 -->
+    <div id="resultArea" class="hidden w-full animate-fade-in-up">
+        <div class="flex items-end justify-between mb-4 px-1">
+            <div class="flex items-center gap-2">
+                <span class="bg-popYellow border-2 border-ink px-3 py-1 text-2xl font-black text-ink shadow-[2px_2px_0px_0px_#134E4A]" id="weekInfo">--</span>
+            </div>
+            <span class="text-xs font-bold text-popTeal bg-white border border-popTeal px-2 py-1 rounded">← 滑动查看 →</span>
+        </div>
+        
+        <!-- 表格容器 -->
+        <div class="bg-white border-2 border-ink rounded-xl shadow-pop overflow-hidden">
+            <div class="overflow-x-auto hide-scroll pb-1"> 
+                <div class="min-w-[900px] p-6" id="courseTableContainer"></div>
+            </div>
+        </div>
+    </div>
+
+</main>
+
+<script>
+    let captchaToken = '';
+    let hasAutoLoadedCaptcha = false; 
+
+    function checkAutoLoadCaptcha() {
+        const u = document.getElementById('username').value;
+        const p = document.getElementById('password').value;
+        if (u && p && !hasAutoLoadedCaptcha) {
+            loadCaptcha();
+            hasAutoLoadedCaptcha = true; 
+        }
+    }
+
+    async function loadCaptcha() {
+        const img = document.getElementById('captchaImg');
+        const placeholder = document.getElementById('captchaPlaceholder');
+        
+        img.classList.add('hidden');
+        placeholder.classList.remove('hidden');
+        placeholder.innerText = "LOADING...";
+        
+        captchaToken = '';
+        try {
+            const res = await fetch('/api/captcha');
+            const data = await res.json();
+            if (data.status === 'success') {
+                captchaToken = data.token;
+                img.src = `data:image/jpeg;base64,${data.captcha}`;
+                img.onload = () => {
+                    img.classList.remove('hidden');
+                    placeholder.classList.add('hidden');
+                };
+            } else {
+                placeholder.innerText = "点击重试";
+            }
+        } catch (e) {
+            console.error(e);
+            placeholder.innerText = "网络错误";
+        }
+    }
+
+    function toggleView(isLoggedIn) {
+        const loginForm = document.getElementById('loginFormContainer');
+        const loggedInPanel = document.getElementById('loggedInContainer');
+        const loading = document.getElementById('loading');
+        
+        loading.classList.add('hidden');
+
+        if (isLoggedIn) {
+            loginForm.classList.add('hidden');
+            loggedInPanel.classList.remove('hidden');
+            loggedInPanel.classList.add('flex'); 
+        } else {
+            loginForm.classList.remove('hidden');
+            loggedInPanel.classList.add('hidden');
+            loggedInPanel.classList.remove('flex');
+            
+            hasAutoLoadedCaptcha = false;
+            document.getElementById('captcha').value = '';
+            document.getElementById('captchaImg').classList.add('hidden');
+            document.getElementById('captchaPlaceholder').classList.remove('hidden');
+            document.getElementById('captchaPlaceholder').innerText = "加载图片";
+        }
+    }
+
+    async function getSchedule() {
+        const u = document.getElementById('username').value;
+        const p = document.getElementById('password').value;
+        const c = document.getElementById('captcha').value;
+        const loading = document.getElementById('loading');
+        
+        if(!u || !p || !c || !captchaToken) return alert("请填写完整信息");
+
+        loading.classList.remove('hidden');
+
+        try {
+            const res = await fetch('/api/get-schedule', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username: u, password: p, captcha: c, token: captchaToken })
+            });
+            const data = await res.json();
+            
+            if (data.status === 'success') {
+                renderSchedule(data);
+                toggleView(true);
+                document.getElementById('resultArea').classList.remove('hidden');
+            } else {
+                alert("登录失败: " + (data.msg || "未知错误"));
+                loadCaptcha(); 
+                toggleView(false); 
+                loading.classList.add('hidden');
+            }
+        } catch (e) {
+            alert("请求出错，请检查网络");
+            loading.classList.add('hidden');
+        }
+    }
+
+    function renderSchedule(data) {
+        document.getElementById('weekInfo').innerText = data.week || "当前学期";
+        const container = document.getElementById('courseTableContainer');
+        container.innerHTML = '';
+
+        const days = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
+        const sections = [
+            { name: '1-2', time: '08:00', code: 1 }, 
+            { name: '3-4', time: '10:00', code: 2 }, 
+            { name: '5-6', time: '14:30', code: 3 }, 
+            { name: '7-8', time: '16:30', code: 4 }, 
+            { name: '9-10', time: '19:00', code: 5 }  
+        ];
+
+        const courseMap = {};
+        (data.data || []).forEach(c => {
+            let secIndex = -1;
+            const secStr = c.section || '';
+            if (secStr.includes('一') || secStr.includes('01')) secIndex = 0;
+            else if (secStr.includes('二') || secStr.includes('03')) secIndex = 1;
+            else if (secStr.includes('三') || secStr.includes('05')) secIndex = 2;
+            else if (secStr.includes('四') || secStr.includes('07')) secIndex = 3;
+            else if (secStr.includes('五') || secStr.includes('09')) secIndex = 4;
+
+            if (c.day >= 1 && c.day <= 7 && secIndex !== -1) {
+                const key = `${c.day - 1}_${secIndex}`;
+                courseMap[key] = c;
+            }
+        });
+
+        let html = `<div class="grid grid-cols-[4rem_repeat(7,1fr)] gap-3 mb-4 border-b-4 border-popTeal pb-2">`;
+        html += `<div class="text-right text-xs font-black text-popOrange self-end pb-1 pr-2">TIME</div>`;
+        days.forEach(d => {
+            html += `<div class="text-center font-black text-ink bg-popCyan rounded-md py-2 shadow-[2px_2px_0px_0px_#134E4A]">${d}</div>`;
+        });
+        html += `</div>`; 
+
+        html += `<div class="grid grid-cols-[4rem_repeat(7,1fr)] gap-3">`;
+
+        sections.forEach((sec, sIdx) => {
+            html += `
+                <div class="flex flex-col items-end justify-start pt-2 pr-2 text-right">
+                    <span class="font-black text-popTeal text-xl leading-none italic">${sIdx + 1}</span>
+                    <span class="text-[10px] text-ink/50 font-bold mt-1">${sec.time}</span>
+                </div>
+            `;
+
+            for (let dIdx = 0; dIdx < 7; dIdx++) {
+                const key = `${dIdx}_${sIdx}`;
+                const course = courseMap[key];
+
+                if (course) {
+                    html += `
+                        <div class="relative group p-3 bg-white border-2 border-popTeal rounded-lg transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0px_0px_#26CCC2] h-32 flex flex-col justify-between overflow-hidden cursor-default">
+                            <div class="absolute left-0 top-0 bottom-0 w-1.5 bg-popYellow border-r-2 border-popTeal"></div>
+                            <div class="pl-2">
+                                <div class="font-bold text-sm text-ink leading-snug line-clamp-3 mb-1" title="${course.name}">${course.name}</div>
+                            </div>
+                            <div class="flex flex-col gap-1 mt-2 pl-2">
+                                <div class="flex items-center gap-1 text-[11px] text-ink/70 font-bold bg-slate-100 w-fit px-1 rounded">
+                                    <span class="truncate">${course.location || '-'}</span>
+                                </div>
+                                <div class="flex items-center gap-1 text-[10px] text-popOrange font-bold">
+                                    <span class="truncate">${course.teacher || ''}</span>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    html += `
+                        <div class="h-32 rounded-lg bg-slate-50 border-2 border-transparent hover:border-popCyan/30 transition-colors"></div>
+                    `;
+                }
+            }
+        });
+
+        html += `</div>`; 
+        container.innerHTML = html;
+    }
+
+    async function loadScheduleBySession() {
+        try {
+            const res = await fetch('/api/schedule');
+            if (!res.ok) throw new Error('not ok');
+            const data = await res.json();
+            if (data.status === 'success') {
+                renderSchedule(data);
+                document.getElementById('resultArea').classList.remove('hidden');
+                toggleView(true);
+                return true;
+            }
+        } catch (_) { }
+        
+        document.getElementById('resultArea').classList.add('hidden');
+        toggleView(false);
+        return false;
+    }
+
+    async function logout() {
+        await fetch('/api/logout', { method: 'POST' });
+        document.getElementById('resultArea').classList.add('hidden');
+        toggleView(false);
+    }
+
+    (async () => {
+        document.getElementById('loginFormContainer').classList.add('hidden');
+        const ok = await loadScheduleBySession();
+        if (!ok) toggleView(false);
+    })();
+</script>
+</body>
+</html>
